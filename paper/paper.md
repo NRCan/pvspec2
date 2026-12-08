@@ -230,7 +230,7 @@ comparison to other SMM models.
 
 The source code is available at <https://github.com/NRCan/pvspec2> under the
 BSD-3-Clause licence. A versioned archive is available on Zenodo
-(<https://doi.org/10.5281/zenodo.XXXXXXX>).
+(<https://doi.org/10.5281/zenodo.24982028>).
 
 # Acknowledgements
 

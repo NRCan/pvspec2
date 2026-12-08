@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it using the metadata below."
 type: software
-title: "pvspec2"
+title: "PVSPEC2"
 abstract: >-
   Python implementation of the PVSPEC2 model, which estimates the spectral
   mismatch factor of photovoltaic modules from absolute air mass, clearness
@@ -14,8 +14,7 @@ authors:
 version: "0.1.0"
 date-released: "2026-12-08"
 repository-code: "https://github.com/NRCan/pvspec2"
-# After archiving a release on Zenodo, add the DOI:
-# doi: "10.5281/zenodo.XXXXXXX"
+doi: "10.5281/zenodo.24982028"
 keywords:
   - photovoltaics
   - spectral mismatch factor
@@ -23,13 +22,3 @@ keywords:
   - solar energy
 license: BSD-3-Clause
 
-# Once the PVSPEC2 article is published, uncomment and fill in:
-# preferred-citation:
-#   type: article
-#   authors:
-#     - given-names: "Your"
-#       family-names: "Name"
-#   title: "Title of the PVSPEC2 article"
-#   journal: "Journal Name"
-#   year: 2027
-#   doi: "10.0000/example"

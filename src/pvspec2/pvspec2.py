@@ -1,12 +1,12 @@
 """
 © His Majesty the King in Right of Canada, as represented by the Minister of Natural Resources, 2026. 
-Licensed under the BSD 3-Clause License. See LICENSE in the repository root. 
+Licensed under the BSD 3-Clause License. See LICENSE.md in the repository root. 
 
 PVSPEC2 spectral mismatch model.
 
-An extension of the PVSPEC model [1]_ that replaces clear-sky index with clearness index,
+An extension of the PVSPEC model that replaces clear-sky index with clearness index,
 and adds precipitable water as an input. The function signature and docstring layout
-follow ``pvlib.spectrum.spectral_factor_pvspec`` from pvlib python [2]_.
+follow ``pvlib.spectrum.spectral_factor_pvspec`` from pvlib python.
 """
 
 import numpy as np
@@ -91,7 +91,7 @@ def spectral_factor_pvspec2(airmass_absolute, clearness_index,
 
     References
     ----------
-    .. [1] REPLACE ONCE PVSPEC2 IS PUBLISHED (or cite the Zenodo DOI).
+    .. [1] Pelland, S. (2026). PVSPEC2 (Version v0.1.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24982028
     .. [2] Anderson, K., Hansen, C., Holmgren, W., Jensen, A., Mikofski, M., and
        Driesse, A., pvlib python: 2023 project update,
        Journal of Open Source Software, 8(92), 5994, 2023, doi: 10.21105/joss.05994.
@@ -99,7 +99,7 @@ def spectral_factor_pvspec2(airmass_absolute, clearness_index,
        Poissant, Y., Development and testing of the PVSPEC model of
        photovoltaic spectral mismatch factor, 47th IEEE Photovoltaic
        Specialists Conference (PVSC), pp. 1258-1264, 2020,
-       :doi: `10.1109/PVSC45281.2020.9300932`.
+       :doi:`10.1109/PVSC45281.2020.9300932`.
     .. [4] Kasten, F. and Young, A.T., Revised optical air mass tables
        and approximation formula, Applied Optics, 28(22), pp.4735-4738, 1989,
        :doi:`10.1364/AO.28.004735`
