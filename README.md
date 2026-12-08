@@ -1,5 +1,7 @@
 # pvspec2
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24982027.svg)](https://doi.org/10.5281/zenodo.24982027)
+
 Python implementation of **PVSPEC2**, a model that estimates the spectral
 mismatch factor (SMM) of photovoltaic (PV) modules from three widely available
 inputs: absolute air mass, clearness index and precipitable water. PVSPEC2 is a new version of the PVSPEC model
@@ -142,8 +144,7 @@ precipitable water.
 If you use this software, please cite it using the information in
 [`CITATION.cff`](CITATION.cff) (GitHub shows a "Cite this repository" button).
 Archived versions are available on Zenodo:
-<https://doi.org/10.5281/zenodo.XXXXXXX>. [TODO: add the article reference
-once PVSPEC2 is published.]
+<https://doi.org/10.5281/zenodo.24982027>.
 
 ## Author
 
