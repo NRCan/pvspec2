@@ -12,8 +12,8 @@ authors:
     orcid: "https://orcid.org/0000-0001-6583-7926"
     affiliation: "Natural Resources Canada, CanmetENERGY, Canada"
 version: "0.1.0"
-date-released: "2026-11-17"
-repository-code: "https://github.com/USER/REPO"
+date-released: "2026-12-08"
+repository-code: "https://github.com/NRCan/pvspec2"
 # After archiving a release on Zenodo, add the DOI:
 # doi: "10.5281/zenodo.XXXXXXX"
 keywords:

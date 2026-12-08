@@ -13,7 +13,7 @@ Coefficients are provided for seven module technologies.
 ## Installation
 
 ```bash
-pip install git+https://github.com/USER/REPO.git
+pip install git+https://github.com/NRCan/pvspec2.git
 ```
 
 or, from a clone of this repository:

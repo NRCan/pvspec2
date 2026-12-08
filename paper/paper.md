@@ -15,7 +15,7 @@ author: "Sophie Pelland\\\n*Natural Resources Canada, CanmetENERGY, Varennes, Ca
 affiliations:
   - name: Natural Resources Canada, CanmetENERGY in Varennes, Canada
     index: 1
-date: November 24, 2026
+date: December 8, 2026
 bibliography: paper.bib
 lang: en
 ---
@@ -228,7 +228,7 @@ comparison to other SMM models.
 
 # Availability
 
-The source code is available at <https://github.com/USER/REPO> under the
+The source code is available at <https://github.com/NRCan/pvspec2> under the
 BSD-3-Clause licence. A versioned archive is available on Zenodo
 (<https://doi.org/10.5281/zenodo.XXXXXXX>).
 
