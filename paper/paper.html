@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <meta name="author" content="Sophie Pelland Natural Resources Canada, CanmetENERGY, Varennes, Canada" />
+  <meta name="dcterms.date" content="2026-11-24" />
+  <title>PVSPEC2: a Python function for estimating photovoltaic spectral mismatch factor</title>
+  <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    div.columns{display: flex; gap: min(4vw, 1.5em);}
+    div.column{flex: auto; overflow-x: auto;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    /* The extra [class] is a hack that increases specificity enough to
+       override a similar rule in reveal.js */
+    ul.task-list[class]{list-style: none;}
+    ul.task-list li input[type="checkbox"] {
+      font-size: inherit;
+      width: 0.8em;
+      margin: 0 0.8em 0.2em -1.6em;
+      vertical-align: middle;
+    }
+    /* CSS for citations */
+    div.csl-bib-body { }
+    div.csl-entry {
+      clear: both;
+    }
+    .hanging-indent div.csl-entry {
+      margin-left:2em;
+      text-indent:-2em;
+    }
+    div.csl-left-margin {
+      min-width:2em;
+      float:left;
+    }
+    div.csl-right-inline {
+      margin-left:2em;
+      padding-left:1em;
+    }
+    div.csl-indent {
+      margin-left: 2em;
+    }  </style>
+  <link rel="stylesheet" href="pvspec_style.css" />
+</head>
+<body>
+<header id="title-block-header">
+<h1 class="title">PVSPEC2: a Python function for estimating photovoltaic
+spectral mismatch factor</h1>
+<p class="author">Sophie Pelland<br />
+<em>Natural Resources Canada, CanmetENERGY, Varennes, Canada</em></p>
+<p class="date">November 24, 2026</p>
+</header>
+<!--
+Build (requires pandoc and a LaTeX engine for PDF):
+
+    pandoc paper.md --citeproc -o paper.pdf      # PDF
+    pandoc paper.md --citeproc -s -o paper.html  # HTML
+
+-->
+<h1 id="summary">Summary</h1>
+<p>Photovoltaic (PV) modules are rated at Standard Test Conditions
+(STC), with a reference Air Mass 1.5 spectral irradiance distribution
+<span class="citation" data-cites="iec60904-3">(International
+Electrotechnical Commission 2019a)</span>. Meanwhile, PV modules in the
+field operate under widely varying conditions, including varying
+spectral irradiances. Since spectral irradiance data are rare, the
+impact of spectral irradiance distribution on PV performance is commonly
+estimated using proxy meteorological data that are more widely available
+<span class="citation" data-cites="daxini2024">(Daxini and Wu
+2024)</span>. The PVSPEC2 model estimates the impact of spectral
+irradiance using absolute air mass, clearness index and precipitable
+water as inputs, and the spectral mismatch factor (SMM) as output <span
+class="citation" data-cites="iec60904-7">(International Electrotechnical
+Commission 2019b)</span>. SMM can be multiplied by the (broadband)
+plane-of-array irradiance to generate an effective, broadband STC
+irradiance that captures the effect of the spectral distribution.
+PVSPEC2 covers seven types of PV modules: two types of cadmium telluride
+modules, monocrystalline silicon modules, multicrystalline silicon
+modules, amorphous silicon modules, copper indium gallium selenide
+(CIGS) modules, and silicon heterojunction modules.</p>
+<h1 id="statement-of-need">Statement of need</h1>
+<p>PVSPEC2 is a new version of the PVSPEC model <span class="citation"
+data-cites="pelland2020">(Pelland et al. 2020)</span>. It differs from
+PVSPEC in the ways summarised in Table 1.</p>
+<table>
+<caption>Main differences between PVSPEC and PVSPEC2.</caption>
+<colgroup>
+<col style="width: 33%" />
+<col style="width: 33%" />
+<col style="width: 33%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;">PVSPEC</th>
+<th style="text-align: left;">PVSPEC2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Inputs</td>
+<td style="text-align: left;">Absolute air mass, clear-sky index</td>
+<td style="text-align: left;">Absolute air mass, clearness index,
+precipitable water</td>
+</tr>
+<tr>
+<td style="text-align: left;">Training SMM</td>
+<td style="text-align: left;">Partly based on broadband irradiance</td>
+<td style="text-align: left;">Based only on spectral irradiance
+data</td>
+</tr>
+<tr>
+<td style="text-align: left;">Module types</td>
+<td style="text-align: left;">Six</td>
+<td style="text-align: left;">Seven (adds silicon heterojunction)</td>
+</tr>
+</tbody>
+</table>
+<p>One key difference between the two models is how their training
+dataset of SMMs was calculated. When measured spectral irradiance data
+do not cover the full wavelength range required, part of the SMM
+calculation for PVSPEC was approximated using broadband measurements,
+making SMM rely on two separate instruments. As discussed in an upcoming
+publication <span class="citation" data-cites="pelland2027">(Pelland and
+Gueymard 2027)</span>, this two-instrument approach significantly
+increases the uncertainty in calculated SMMs. PVSPEC2 was trained on the
+same underlying input data as PVSPEC, but SMM was calculated without
+this approximation (see “Model description” below).</p>
+<p>The PVSPEC2 model also differs in its inputs: it replaces the
+clear-sky index by the clearness index, since the ESRA clear-sky model
+<span class="citation" data-cites="rigollier2000">(Rigollier et al.
+2000)</span> used by PVSPEC does not have readily available inputs.
+PVSPEC2 also introduces precipitable water as an input, since this
+variable has been found to influence SMM significantly under clear-sky
+conditions <span class="citation" data-cites="liu2027">(Liu et al.
+2027)</span>.</p>
+<p>Finally, PVSPEC2 covers seven PV module technologies, whereas PVSPEC
+covered six.</p>
+<h1 id="model-description">Model description</h1>
+<h2 id="spectral-mismatch-factor">Spectral mismatch factor</h2>
+<p>PVSPEC2 predicts the spectral mismatch factor (SMM), which is defined
+as:</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">S</mi><mi mathvariant="normal">M</mi><mi mathvariant="normal">M</mi></mrow><mo>=</mo><mfrac><mrow><msubsup><mo>∫</mo><mi>a</mi><mi>b</mi></msubsup><mi>s</mi><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msub><mi>E</mi><mrow><mi mathvariant="normal">m</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">s</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><mi>d</mi><mi>λ</mi></mrow><mrow><msubsup><mo>∫</mo><mi>a</mi><mi>b</mi></msubsup><mi>s</mi><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msub><mi>E</mi><mrow><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><mi>d</mi><mi>λ</mi></mrow></mfrac><mspace width="0.278em"></mspace><mfrac><mrow><msubsup><mo>∫</mo><mi>c</mi><mi>d</mi></msubsup><msub><mi>s</mi><mrow><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msub><mi>E</mi><mrow><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><mi>d</mi><mi>λ</mi></mrow><mrow><msubsup><mo>∫</mo><mi>c</mi><mi>d</mi></msubsup><msub><mi>s</mi><mrow><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><msub><mi>E</mi><mrow><mi mathvariant="normal">m</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">s</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo><mspace width="0.167em"></mspace><mi>d</mi><mi>λ</mi></mrow></mfrac></mrow><annotation encoding="application/x-tex">
+\mathrm{SMM} =
+\frac{\int_a^b s(\lambda)\, E_\mathrm{meas}(\lambda)\, d\lambda}
+     {\int_a^b s(\lambda)\, E_\mathrm{ref}(\lambda)\, d\lambda}
+\;
+\frac{\int_c^d s_\mathrm{ref}(\lambda)\, E_\mathrm{ref}(\lambda)\, d\lambda}
+     {\int_c^d s_\mathrm{ref}(\lambda)\, E_\mathrm{meas}(\lambda)\, d\lambda}
+</annotation></semantics></math></p>
+<p>where
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>s</mi><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">s(\lambda)</annotation></semantics></math>
+is the spectral responsivity of the PV module,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>s</mi><mrow><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">s_\mathrm{ref}(\lambda)</annotation></semantics></math>
+is that of the reference device used to measure broadband irradiance,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>E</mi><mrow><mi mathvariant="normal">m</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">a</mi><mi mathvariant="normal">s</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">E_\mathrm{meas}(\lambda)</annotation></semantics></math>
+is the measured spectral irradiance, and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msub><mi>E</mi><mrow><mi mathvariant="normal">r</mi><mi mathvariant="normal">e</mi><mi mathvariant="normal">f</mi></mrow></msub><mo stretchy="false" form="prefix">(</mo><mi>λ</mi><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">E_\mathrm{ref}(\lambda)</annotation></semantics></math>
+is the reference Air Mass 1.5 spectral irradiance distribution <span
+class="citation" data-cites="iec60904-3">(International Electrotechnical
+Commission 2019a)</span>. The integrals run over the wavelength ranges
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[a, b]</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><mi>c</mi><mo>,</mo><mi>d</mi><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[c, d]</annotation></semantics></math>
+over which their respective integrands are non-zero. For PV system
+modelling, the reference device used to measure broadband irradiance is
+typically a pyranometer, with a spectral responsivity that can be
+approximated as constant, and therefore dropped from the equation.</p>
+<p>Evaluating the integrals requires measured spectral irradiance over
+the full wavelength ranges
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[a, b]</annotation></semantics></math>
+and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">[</mo><mi>c</mi><mo>,</mo><mi>d</mi><mo stretchy="false" form="postfix">]</mo></mrow><annotation encoding="application/x-tex">[c, d]</annotation></semantics></math>,
+which measured spectra do not always cover. For PVSPEC, the integral of
+the measured spectrum in the denominator of the second fraction was
+replaced by the measured broadband irradiance. Later work <span
+class="citation" data-cites="pelland2027">(Pelland and Gueymard
+2027)</span> showed that this two-instrument approach significantly
+increases the uncertainty of the calculated SMM values. For PVSPEC2, all
+integrals were calculated using only spectral irradiance and spectral
+responsivity data (see “Model development” for a description of how the
+spectra were prepared).</p>
+<h2 id="formulation">Formulation</h2>
+<p>PVSPEC2 estimates SMM through the following equation:</p>
+<p><math display="block" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mrow><mi mathvariant="normal">S</mi><mi mathvariant="normal">M</mi><mi mathvariant="normal">M</mi></mrow><mo>=</mo><msub><mi>a</mi><mn>1</mn></msub><mspace width="0.167em"></mspace><mi>k</mi><msup><mi>t</mi><msub><mi>a</mi><mn>2</mn></msub></msup><mspace width="0.167em"></mspace><mi>A</mi><msubsup><mi>M</mi><mi>a</mi><msub><mi>a</mi><mn>3</mn></msub></msubsup><mspace width="0.167em"></mspace><mi>P</mi><msup><mi>w</mi><msub><mi>a</mi><mn>4</mn></msub></msup><mo>,</mo></mrow><annotation encoding="application/x-tex">
+\mathrm{SMM} = a_1 \, kt^{a_2} \, AM_a^{a_3} \, Pw^{a_4},
+</annotation></semantics></math></p>
+<p>where
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>k</mi><mi>t</mi></mrow><annotation encoding="application/x-tex">kt</annotation></semantics></math>
+is the clearness index,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>A</mi><msub><mi>M</mi><mi>a</mi></msub></mrow><annotation encoding="application/x-tex">AM_a</annotation></semantics></math>
+is the absolute (pressure-adjusted) air mass,
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>P</mi><mi>w</mi></mrow><annotation encoding="application/x-tex">Pw</annotation></semantics></math>
+is the precipitable water in cm, and
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mn>1</mn></msub><annotation encoding="application/x-tex">a_1</annotation></semantics></math>
+to
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mn>4</mn></msub><annotation encoding="application/x-tex">a_4</annotation></semantics></math>
+are coefficients that depend on the module technology.</p>
+<p>The inputs are obtained as follows:</p>
+<ul>
+<li><strong>Absolute air mass:</strong> the relative air mass of Kasten
+and Young <span class="citation" data-cites="kasten1989">(Kasten and
+Young 1989)</span>, adjusted for site pressure.</li>
+<li><strong>Clearness index:</strong> the ratio of global horizontal
+irradiance to extraterrestrial horizontal irradiance, estimated
+following <span class="citation" data-cites="maxwell1987">(Maxwell
+1987)</span>.</li>
+<li><strong>Precipitable water:</strong> supplied directly, or estimated
+from ambient temperature and relative humidity <span class="citation"
+data-cites="keogh2004 gueymard1994 gueymard1993">(Keogh and Blakers
+2004; Gueymard 1994, 1993)</span>.</li>
+</ul>
+<p>Coefficients are provided for seven module technologies (Table
+2).</p>
+<table style="width:100%;">
+<caption>PVSPEC2 coefficients for each module type, rounded to five
+decimal places. The values in <code>pvspec2.py</code> are given at full
+precision.</caption>
+<colgroup>
+<col style="width: 24%" />
+<col style="width: 22%" />
+<col style="width: 13%" />
+<col style="width: 13%" />
+<col style="width: 13%" />
+<col style="width: 13%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Module type</th>
+<th style="text-align: left;">Technology</th>
+<th
+style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mn>1</mn></msub><annotation encoding="application/x-tex">a_1</annotation></semantics></math></th>
+<th
+style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mn>2</mn></msub><annotation encoding="application/x-tex">a_2</annotation></semantics></math></th>
+<th
+style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mn>3</mn></msub><annotation encoding="application/x-tex">a_3</annotation></semantics></math></th>
+<th
+style="text-align: right;"><math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><msub><mi>a</mi><mn>4</mn></msub><annotation encoding="application/x-tex">a_4</annotation></semantics></math></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>monosi</code></td>
+<td style="text-align: left;">Monocrystalline silicon</td>
+<td style="text-align: right;">0.97744</td>
+<td style="text-align: right;">-0.05433</td>
+<td style="text-align: right;">0.00120</td>
+<td style="text-align: right;">0.01062</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>multisi</code></td>
+<td style="text-align: left;">Multicrystalline silicon</td>
+<td style="text-align: right;">0.97707</td>
+<td style="text-align: right;">-0.05491</td>
+<td style="text-align: right;">0.00112</td>
+<td style="text-align: right;">0.01148</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>hjt</code></td>
+<td style="text-align: left;">Silicon heterojunction</td>
+<td style="text-align: right;">0.97424</td>
+<td style="text-align: right;">-0.04915</td>
+<td style="text-align: right;">0.00464</td>
+<td style="text-align: right;">0.01103</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>asi</code></td>
+<td style="text-align: left;">Amorphous silicon</td>
+<td style="text-align: right;">1.01218</td>
+<td style="text-align: right;">-0.07387</td>
+<td style="text-align: right;">-0.02195</td>
+<td style="text-align: right;">0.02220</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>cigs</code></td>
+<td style="text-align: left;">Copper indium gallium selenide (CIGS)</td>
+<td style="text-align: right;">0.97630</td>
+<td style="text-align: right;">-0.04211</td>
+<td style="text-align: right;">0.00411</td>
+<td style="text-align: right;">0.00729</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>fs4-1</code></td>
+<td style="text-align: left;">First Solar series 4-1 and earlier
+CdTe</td>
+<td style="text-align: right;">0.98440</td>
+<td style="text-align: right;">-0.05900</td>
+<td style="text-align: right;">-0.00602</td>
+<td style="text-align: right;">0.02136</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>fs4-2</code></td>
+<td style="text-align: left;">First Solar series 4-2 and later CdTe</td>
+<td style="text-align: right;">0.98556</td>
+<td style="text-align: right;">-0.07232</td>
+<td style="text-align: right;">-0.00744</td>
+<td style="text-align: right;">0.02107</td>
+</tr>
+</tbody>
+</table>
+<h2 id="model-development">Model development</h2>
+<p>PVSPEC2 was developed using the same underlying spectral irradiance
+and meteorological data as the PVSPEC model <span class="citation"
+data-cites="pelland2020">(Pelland et al. 2020)</span>, as well as the
+same data quality control procedures. These data are from six sites in
+Canada that are part of the CANSIM network <span class="citation"
+data-cites="tatsiankou2017">(Tatsiankou et al. 2017)</span>, with
+spectral irradiance derived from a Spectrafy SolarSIM-G sensor, and from
+sites in Golden (USA) and Almería (Spain) with spectral irradiance
+measured by EKO WISER spectroradiometers. For the two sites with
+spectral irradiance measured by EKO WISER spectroradiometers, the
+VirtuSpec software from Spectrafy was used to extend the spectra over
+the range from 280 nm to 4000 nm.</p>
+<p>The PVSPEC2 model training dataset was developed for seven PV module
+types, as listed in Table 2. Fig. 1 shows the spectral responsivities
+used for the seven modules. The monocrystalline silicon,
+multicrystalline silicon, CIGS and CdTe responsivities are the same as
+were used for the PVSPEC model <span class="citation"
+data-cites="pelland2020">(Pelland et al. 2020)</span>. For amorphous
+silicon, the spectral responsivity from <span class="citation"
+data-cites="alonsoabella2014">(Alonso-Abella et al. 2014)</span>
+replaced that used to train PVSPEC, since its responsivity was more
+typical of amorphous silicon responsivities found in the literature. The
+silicon heterojunction responsivity was provided by the University of
+Ottawa for a module being tested there.</p>
+<p>SMM was computed for each of the seven PV module types at each of the
+eight sites, using the spectral irradiance and spectral responsivity
+data and the equation for SMM given above.</p>
+<figure>
+<img src="responsivities.png" style="width:80.0%"
+alt="Normalized responsivities for the seven PV module technologies covered by PVSPEC2" />
+<figcaption aria-hidden="true">Normalized responsivities for the seven
+PV module technologies covered by PVSPEC2</figcaption>
+</figure>
+<p>The methodology for developing PVSPEC2 parallels that used to develop
+PVSPEC (see <span class="citation" data-cites="pelland2020">(Pelland et
+al. 2020)</span>): Multiple candidate functions of one or more of the
+possible inputs (absolute airmass, clearness index and precipitable
+water) were compared through a cross-validation exercise where functions
+were trained with data from 7 of the 8 sites, and tested with data from
+the remaining site, for all permutations of the test site. Coefficients
+for PVSPEC2 and other non-linear functions were obtained by nonlinear
+least squares; polynomial candidates were fitted by linear least
+squares. Functions were evaluated in terms of the root mean square error
+(RMSE) in SMM averaged across the 8 test sites, and of the mean across
+test sites of the absolute value of the error (AE) in the
+irradiance-weighted mean SMM, which captures long-term spectral effects.
+(Note that one site had a much shorter time period of available data, so
+it was left out of the AE metric). Other factors that influenced model
+selection were the behaviour of functions outside the training data
+range, and model parsimony (number of coefficients). It is worth noting
+that some polynomial models that were tested achieved lower RMSEs and
+AEs on average than PVSPEC2. However, their behaviour outside the
+training range is less smooth than that of PVSPEC2 as illustrated in
+Fig. 2.</p>
+<figure>
+<img src="pvspec2_vs_polynomial_for_code_documentation.png"
+style="width:80.0%"
+alt="SMM vs. clearness index for the FS4-2 CdTe modules, with a 3rd order polynomial model and PVSPEC2 overlaid on training data. This illustrates that the polynomials have more extreme extrapolation behaviour which could be problematic for predicting SMM with inputs outside those in the training range." />
+<figcaption aria-hidden="true">SMM vs. clearness index for the FS4-2
+CdTe modules, with a 3rd order polynomial model and PVSPEC2 overlaid on
+training data. This illustrates that the polynomials have more extreme
+extrapolation behaviour which could be problematic for predicting SMM
+with inputs outside those in the training range.</figcaption>
+</figure>
+<p>Fig. 3 and Fig. 4 show the mean RMSE and AE across the test sites for
+the PVSPEC2 model, and compare this to the same metrics for the PVSPEC
+model (retrained with the same training data as PVSPEC2), a simple “No
+spectral” benchmark where spectral effects are excluded (SMM=1 for all
+time steps), and the First Solar model <span class="citation"
+data-cites="lee2016">(Lee and Panchula 2016)</span> and JRC model <span
+class="citation" data-cites="huld2009">(Huld et al. 2009)</span> with
+their published coefficients. The same data are also provided in Tables
+3 and 4. PVSPEC2 has lower mean RMSEs than the other benchmark models
+for all PV technologies; meanwhile, it has the lowest mean AEs for 3 of
+the seven PV technologies, while PVSPEC or JRC have the lowest AEs for
+the remaining 4 PV technologies.</p>
+<p>After cross-validation was completed and the PVSPEC2 functional form
+selected, the final PVSPEC2 model was trained using data from all 8
+sites.</p>
+<figure>
+<img src="SMM_RMSEs_cross_validation.png" style="width:80.0%"
+alt="Mean RMSEs across the 8 test sites for PVSPEC2 and different benchmark models, for each PV module technology." />
+<figcaption aria-hidden="true">Mean RMSEs across the 8 test sites for
+PVSPEC2 and different benchmark models, for each PV module
+technology.</figcaption>
+</figure>
+<figure>
+<img src="SMM_AEs_cross_validation_no_Cambridge_Bay.png"
+style="width:80.0%"
+alt="Mean AEs across 7 test sites for PVSPEC2 and different benchmark models. The Cambridge Bay site was excluded since it has a short training period and significantly higher AEs than all the other sites." />
+<figcaption aria-hidden="true">Mean AEs across 7 test sites for PVSPEC2
+and different benchmark models. The Cambridge Bay site was excluded
+since it has a short training period and significantly higher AEs than
+all the other sites.</figcaption>
+</figure>
+<table style="width:100%;">
+<caption>Mean RMSEs across the 8 test sites for PVSPEC2 and different
+benchmark models, for each PV module technology. “-” denote cases where
+the models are not available for a given technology.</caption>
+<colgroup>
+<col style="width: 24%" />
+<col style="width: 22%" />
+<col style="width: 13%" />
+<col style="width: 13%" />
+<col style="width: 13%" />
+<col style="width: 13%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Module type</th>
+<th style="text-align: left;">PVSPEC2</th>
+<th style="text-align: right;">PVSPEC (retrained)</th>
+<th style="text-align: right;">JRC</th>
+<th style="text-align: right;">First Solar</th>
+<th style="text-align: right;">No spectral</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>asi</code></td>
+<td style="text-align: left;">0.0304</td>
+<td style="text-align: right;">0.0320</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">0.1183</td>
+<td style="text-align: right;">0.0806</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>fs4-1</code></td>
+<td style="text-align: left;">0.0185</td>
+<td style="text-align: right;">0.0207</td>
+<td style="text-align: right;">0.0308</td>
+<td style="text-align: right;">0.0444</td>
+<td style="text-align: right;">0.0486</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>fs4-2</code></td>
+<td style="text-align: left;">0.0174</td>
+<td style="text-align: right;">0.0198</td>
+<td style="text-align: right;">0.0255</td>
+<td style="text-align: right;">0.0570</td>
+<td style="text-align: right;">0.0586</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>multisi</code></td>
+<td style="text-align: left;">0.0165</td>
+<td style="text-align: right;">0.0174</td>
+<td style="text-align: right;">0.0184</td>
+<td style="text-align: right;">0.0352</td>
+<td style="text-align: right;">0.0380</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>monosi</code></td>
+<td style="text-align: left;">0.0165</td>
+<td style="text-align: right;">0.0173</td>
+<td style="text-align: right;">0.0183</td>
+<td style="text-align: right;">0.0355</td>
+<td style="text-align: right;">0.0374</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>hjt</code></td>
+<td style="text-align: left;">0.0181</td>
+<td style="text-align: right;">0.0189</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">0.0346</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>cigs</code></td>
+<td style="text-align: left;">0.0180</td>
+<td style="text-align: right;">0.0184</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">0.0318</td>
+<td style="text-align: right;">0.0299</td>
+</tr>
+</tbody>
+</table>
+<table style="width:100%;">
+<caption>Mean AEs across 7 test sites for PVSPEC2 and different
+benchmark models, for each PV module technology. “-” denote cases where
+the models are not available for a given technology.</caption>
+<colgroup>
+<col style="width: 24%" />
+<col style="width: 22%" />
+<col style="width: 13%" />
+<col style="width: 13%" />
+<col style="width: 13%" />
+<col style="width: 13%" />
+</colgroup>
+<thead>
+<tr>
+<th style="text-align: left;">Module type</th>
+<th style="text-align: left;">PVSPEC2</th>
+<th style="text-align: right;">PVSPEC (retrained)</th>
+<th style="text-align: right;">JRC</th>
+<th style="text-align: right;">First Solar</th>
+<th style="text-align: right;">No spectral</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>asi</code></td>
+<td style="text-align: left;">0.0043</td>
+<td style="text-align: right;">0.0040</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">0.0169</td>
+<td style="text-align: right;">0.0451</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>fs4-1</code></td>
+<td style="text-align: left;">0.0040</td>
+<td style="text-align: right;">0.0028</td>
+<td style="text-align: right;">0.0057</td>
+<td style="text-align: right;">0.0129</td>
+<td style="text-align: right;">0.0151</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>fs4-2</code></td>
+<td style="text-align: left;">0.0036</td>
+<td style="text-align: right;">0.0021</td>
+<td style="text-align: right;">0.0103</td>
+<td style="text-align: right;">0.0145</td>
+<td style="text-align: right;">0.0212</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>multisi</code></td>
+<td style="text-align: left;">0.0029</td>
+<td style="text-align: right;">0.0035</td>
+<td style="text-align: right;">0.0029</td>
+<td style="text-align: right;">0.0075</td>
+<td style="text-align: right;">0.0067</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>monosi</code></td>
+<td style="text-align: left;">0.0031</td>
+<td style="text-align: right;">0.0038</td>
+<td style="text-align: right;">0.0031</td>
+<td style="text-align: right;">0.0085</td>
+<td style="text-align: right;">0.0068</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>hjt</code></td>
+<td style="text-align: left;">0.0035</td>
+<td style="text-align: right;">0.0044</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">0.0060</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>cigs</code></td>
+<td style="text-align: left;">0.0040</td>
+<td style="text-align: right;">0.0047</td>
+<td style="text-align: right;">-</td>
+<td style="text-align: right;">0.0067</td>
+<td style="text-align: right;">0.0058</td>
+</tr>
+</tbody>
+</table>
+<h2 id="limitations">Limitations</h2>
+<p>The training data covered the following ranges of the input
+variables:</p>
+<ul>
+<li>clearness index: 0.04 to 1.13</li>
+<li>precipitable water: 0.1 cm to 6.35 cm</li>
+<li>absolute air mass: 0.83 to 5.68</li>
+</ul>
+<p>Behaviour of the model outside these ranges has not been tested. The
+models were also trained with the specific responsivities presented in
+Fig. 1. Modules of the same PV module technology may have different
+responsivities than the representative values used here, which would
+make PVSPEC2 less reliable for those. Finally, PVSPEC2 was trained with
+data on a horizontal plane, and does not capture the impact of module
+tilt on SMM.</p>
+<h2 id="usage">Usage</h2>
+<p>See the README of the repository for installation and usage
+examples.</p>
+<h1 id="validation">Validation</h1>
+<p>Validation of the PVSPEC2 model is in progress, and will be published
+with a comparison to other SMM models.</p>
+<h1 id="availability">Availability</h1>
+<p>The source code is available at <a
+href="https://github.com/USER/REPO"
+class="uri">https://github.com/USER/REPO</a> under the LICENSE licence.
+A versioned archive is available on Zenodo (<a
+href="https://doi.org/10.5281/zenodo.XXXXXXX"
+class="uri">https://doi.org/10.5281/zenodo.XXXXXXX</a>).</p>
+<h1 id="acknowledgements">Acknowledgements</h1>
+<p>We wish to thank Alexandre Côté (Natural Resources Canada,
+CanmetENERGY), Christian Gueymard (Solar Consulting Services) and Yves
+Poissant (Natural Resources Canada, CanmetENERGY) for providing feedback
+during the development of this model. We also thank Viktar Tatsiankou
+(Spectrafy), Stefan Wilbert (DLR), and Afshin Andreas (NLR) for their
+help with acquiring spectral irradiance and meteorological data. Thanks
+to Mandy Lewis (University of Ottawa) for providing the silicon
+heterojunction responsivity data used to train PVSPEC2. Funding for this
+project was provided by Natural Resources Canada through the Program on
+Energy Research and Development.</p>
+<h1 class="unnumbered" id="references">References</h1>
+<div id="refs" class="references csl-bib-body hanging-indent"
+role="list">
+<div id="ref-alonsoabella2014" class="csl-entry" role="listitem">
+Alonso-Abella, M., F. Chenlo, G. Nofuentes, and M. Torres-Ramírez. 2014.
+<span>“Analysis of Spectral Effects on the Energy Yield of Different PV
+(Photovoltaic) Technologies: The Case of Four Specific Sites.”</span>
+<em>Energy</em> 67: 435–43. <a
+href="https://doi.org/10.1016/j.energy.2014.01.024">https://doi.org/10.1016/j.energy.2014.01.024</a>.
+</div>
+<div id="ref-daxini2024" class="csl-entry" role="listitem">
+Daxini, Rajiv, and Yupeng Wu. 2024. <span>“Review of Methods to Account
+for the Solar Spectral Influence on Photovoltaic Device
+Performance.”</span> <em>Energy</em> 286: 129461. <a
+href="https://doi.org/10.1016/j.energy.2023.129461">https://doi.org/10.1016/j.energy.2023.129461</a>.
+</div>
+<div id="ref-gueymard1993" class="csl-entry" role="listitem">
+Gueymard, Christian. 1993. <span>“Assessment of the Accuracy and
+Computing Speed of Simplified Saturation Vapor Equations Using a New
+Reference Dataset.”</span> <em>Journal of Applied Meteorology</em> 32
+(7): 1294–300.
+</div>
+<div id="ref-gueymard1994" class="csl-entry" role="listitem">
+Gueymard, Christian. 1994. <span>“Analysis of Monthly Average
+Atmospheric Precipitable Water and Turbidity in <span>Canada</span> and
+Northern <span>United States</span>.”</span> <em>Solar Energy</em> 53
+(1): 57–71.
+</div>
+<div id="ref-huld2009" class="csl-entry" role="listitem">
+Huld, Thomas, Tony Sample, and Dunlop Ewan D. 2009. <span>“A Simple
+Model for Estimating the Influence of Spectrum Variations on PV
+Performance.”</span> <em>24th European Photovoltaic Solar Energy
+Conference</em>, 3385–89.
+</div>
+<div id="ref-iec60904-3" class="csl-entry" role="listitem">
+International Electrotechnical Commission. 2019a. <em>Photovoltaic
+Devices - Part 3: Measurement Principles for Terrestrial Photovoltaic
+(PV) Solar Devices with Reference Spectral Irradiance Data</em>.
+Standard IEC 60904-3. International Electrotechnical Commission.
+</div>
+<div id="ref-iec60904-7" class="csl-entry" role="listitem">
+International Electrotechnical Commission. 2019b. <em>Photovoltaic
+Devices - Part 7: Computation of the Spectral Mismatch Correction for
+Measurements of Photovoltaic Devices</em>. Standard IEC 60904-7.
+International Electrotechnical Commission.
+</div>
+<div id="ref-kasten1989" class="csl-entry" role="listitem">
+Kasten, Fritz, and Andrew T. Young. 1989. <span>“Revised Optical Air
+Mass Tables and Approximation Formula.”</span> <em>Applied Optics</em>
+28 (22): 4735–38. <a
+href="https://doi.org/10.1364/AO.28.004735">https://doi.org/10.1364/AO.28.004735</a>.
+</div>
+<div id="ref-keogh2004" class="csl-entry" role="listitem">
+Keogh, William M., and Andrew W. Blakers. 2004. <span>“Accurate
+Measurement, Using Natural Sunlight, of Silicon Solar Cells.”</span>
+<em>Progress in Photovoltaics: Research and Applications</em> 12 (1):
+1–19. <a
+href="https://doi.org/10.1002/pip.517">https://doi.org/10.1002/pip.517</a>.
+</div>
+<div id="ref-lee2016" class="csl-entry" role="listitem">
+Lee, Mitchell, and Alex Panchula. 2016. <span>“Spectral Correction for
+Photovoltaic Module Performance Based on Air Mass and Precipitable
+Water.”</span> <em>2016 IEEE 43rd Photovoltaic Specialists Conference
+(PVSC)</em>, 1351–56. <a
+href="https://doi.org/10.1109/PVSC.2016.7749836">https://doi.org/10.1109/PVSC.2016.7749836</a>.
+</div>
+<div id="ref-liu2027" class="csl-entry" role="listitem">
+Liu, Jing, Peng Xue, and Yupeng Wu. 2027. <span>“A Review and
+Comparative Study of Spectral Correction Models for Photovoltaic
+Performance Under Different Atmospheric Regimes and PV
+Technologies.”</span> <em>Renewable and Sustainable Energy Reviews</em>
+244: 117513. <a
+href="https://doi.org/10.1016/j.rser.2026.117513">https://doi.org/10.1016/j.rser.2026.117513</a>.
+</div>
+<div id="ref-maxwell1987" class="csl-entry" role="listitem">
+Maxwell, Eugene L. 1987. <em>A Quasi-Physical Model for Converting
+Hourly Global Horizontal to Direct Normal Insolation</em>.
+SERI/TR-215-3087. Solar Energy Research Institute.
+</div>
+<div id="ref-pelland2020" class="csl-entry" role="listitem">
+Pelland, Sophie, Colin Beswick, Didier Thevenard, Alexandre Côté,
+Abhijeet Pai, and Yves Poissant. 2020. <span>“Development and Testing of
+the <span>PVSPEC</span> Model of Photovoltaic Spectral Mismatch
+Factor.”</span> <em>2020 47th IEEE Photovoltaic Specialists Conference
+(PVSC)</em>, 1258–64. <a
+href="https://doi.org/10.1109/PVSC45281.2020.9300932">https://doi.org/10.1109/PVSC45281.2020.9300932</a>.
+</div>
+<div id="ref-pelland2027" class="csl-entry" role="listitem">
+Pelland, Sophie, and Christian Gueymard. 2027. <span>“Advanced Methods
+of Photovoltaic Spectral Mismatch Factor Estimation and Their
+Uncertainty.”</span> Unpublished manuscript.
+</div>
+<div id="ref-rigollier2000" class="csl-entry" role="listitem">
+Rigollier, Christelle, Olivier Bauer, and Lucien Wald. 2000. <span>“On
+the Clear Sky Model of the ESRA — European Solar Radiation Atlas — with
+Respect to the Heliosat Method.”</span> <em>Solar Energy</em> 68 (1):
+33–48. <a
+href="https://doi.org/10.1016/S0038-092X(99)00055-9">https://doi.org/10.1016/S0038-092X(99)00055-9</a>.
+</div>
+<div id="ref-tatsiankou2017" class="csl-entry" role="listitem">
+Tatsiankou, Viktar, Karin Hinzer, Henry Schriemer, Patrick McVey-White,
+and Richard Beal. 2017. <span>“Deployment and Early Results from the
+CanSIM (Canadian Solar Spectral Irradiance Meter) Network.”</span>
+<em>AIP Conference Proceedings 1881</em>, 090002-1-090002-6. <a
+href="https://doi.org/10.1063/1.5001451">https://doi.org/10.1063/1.5001451</a>.
+</div>
+<div id="ref-alonsoabella2014" class="csl-entry" role="listitem">
+Alonso-Abella, M., F. Chenlo, G. Nofuentes, and M. Torres-Ramírez. 2014.
+<span>“Analysis of Spectral Effects on the Energy Yield of Different PV
+(Photovoltaic) Technologies: The Case of Four Specific Sites.”</span>
+<em>Energy</em> 67: 435–43. <a
+href="https://doi.org/10.1016/j.energy.2014.01.024">https://doi.org/10.1016/j.energy.2014.01.024</a>.
+</div>
+<div id="ref-daxini2024" class="csl-entry" role="listitem">
+Daxini, Rajiv, and Yupeng Wu. 2024. <span>“Review of Methods to Account
+for the Solar Spectral Influence on Photovoltaic Device
+Performance.”</span> <em>Energy</em> 286: 129461. <a
+href="https://doi.org/10.1016/j.energy.2023.129461">https://doi.org/10.1016/j.energy.2023.129461</a>.
+</div>
+<div id="ref-gueymard1993" class="csl-entry" role="listitem">
+Gueymard, Christian. 1993. <span>“Assessment of the Accuracy and
+Computing Speed of Simplified Saturation Vapor Equations Using a New
+Reference Dataset.”</span> <em>Journal of Applied Meteorology</em> 32
+(7): 1294–300.
+</div>
+<div id="ref-gueymard1994" class="csl-entry" role="listitem">
+Gueymard, Christian. 1994. <span>“Analysis of Monthly Average
+Atmospheric Precipitable Water and Turbidity in <span>Canada</span> and
+Northern <span>United States</span>.”</span> <em>Solar Energy</em> 53
+(1): 57–71.
+</div>
+<div id="ref-huld2009" class="csl-entry" role="listitem">
+Huld, Thomas, Tony Sample, and Dunlop Ewan D. 2009. <span>“A Simple
+Model for Estimating the Influence of Spectrum Variations on PV
+Performance.”</span> <em>24th European Photovoltaic Solar Energy
+Conference</em>, 3385–89.
+</div>
+<div id="ref-iec60904-3" class="csl-entry" role="listitem">
+International Electrotechnical Commission. 2019a. <em>Photovoltaic
+Devices - Part 3: Measurement Principles for Terrestrial Photovoltaic
+(PV) Solar Devices with Reference Spectral Irradiance Data</em>.
+Standard IEC 60904-3. International Electrotechnical Commission.
+</div>
+<div id="ref-iec60904-7" class="csl-entry" role="listitem">
+International Electrotechnical Commission. 2019b. <em>Photovoltaic
+Devices - Part 7: Computation of the Spectral Mismatch Correction for
+Measurements of Photovoltaic Devices</em>. Standard IEC 60904-7.
+International Electrotechnical Commission.
+</div>
+<div id="ref-kasten1989" class="csl-entry" role="listitem">
+Kasten, Fritz, and Andrew T. Young. 1989. <span>“Revised Optical Air
+Mass Tables and Approximation Formula.”</span> <em>Applied Optics</em>
+28 (22): 4735–38. <a
+href="https://doi.org/10.1364/AO.28.004735">https://doi.org/10.1364/AO.28.004735</a>.
+</div>
+<div id="ref-keogh2004" class="csl-entry" role="listitem">
+Keogh, William M., and Andrew W. Blakers. 2004. <span>“Accurate
+Measurement, Using Natural Sunlight, of Silicon Solar Cells.”</span>
+<em>Progress in Photovoltaics: Research and Applications</em> 12 (1):
+1–19. <a
+href="https://doi.org/10.1002/pip.517">https://doi.org/10.1002/pip.517</a>.
+</div>
+<div id="ref-lee2016" class="csl-entry" role="listitem">
+Lee, Mitchell, and Alex Panchula. 2016. <span>“Spectral Correction for
+Photovoltaic Module Performance Based on Air Mass and Precipitable
+Water.”</span> <em>2016 IEEE 43rd Photovoltaic Specialists Conference
+(PVSC)</em>, 1351–56. <a
+href="https://doi.org/10.1109/PVSC.2016.7749836">https://doi.org/10.1109/PVSC.2016.7749836</a>.
+</div>
+<div id="ref-liu2027" class="csl-entry" role="listitem">
+Liu, Jing, Peng Xue, and Yupeng Wu. 2027. <span>“A Review and
+Comparative Study of Spectral Correction Models for Photovoltaic
+Performance Under Different Atmospheric Regimes and PV
+Technologies.”</span> <em>Renewable and Sustainable Energy Reviews</em>
+244: 117513. <a
+href="https://doi.org/10.1016/j.rser.2026.117513">https://doi.org/10.1016/j.rser.2026.117513</a>.
+</div>
+<div id="ref-maxwell1987" class="csl-entry" role="listitem">
+Maxwell, Eugene L. 1987. <em>A Quasi-Physical Model for Converting
+Hourly Global Horizontal to Direct Normal Insolation</em>.
+SERI/TR-215-3087. Solar Energy Research Institute.
+</div>
+<div id="ref-pelland2020" class="csl-entry" role="listitem">
+Pelland, Sophie, Colin Beswick, Didier Thevenard, Alexandre Côté,
+Abhijeet Pai, and Yves Poissant. 2020. <span>“Development and Testing of
+the <span>PVSPEC</span> Model of Photovoltaic Spectral Mismatch
+Factor.”</span> <em>2020 47th IEEE Photovoltaic Specialists Conference
+(PVSC)</em>, 1258–64. <a
+href="https://doi.org/10.1109/PVSC45281.2020.9300932">https://doi.org/10.1109/PVSC45281.2020.9300932</a>.
+</div>
+<div id="ref-pelland2027" class="csl-entry" role="listitem">
+Pelland, Sophie, and Christian Gueymard. 2027. <span>“Advanced Methods
+of Photovoltaic Spectral Mismatch Factor Estimation and Their
+Uncertainty.”</span> Unpublished manuscript.
+</div>
+<div id="ref-rigollier2000" class="csl-entry" role="listitem">
+Rigollier, Christelle, Olivier Bauer, and Lucien Wald. 2000. <span>“On
+the Clear Sky Model of the ESRA — European Solar Radiation Atlas — with
+Respect to the Heliosat Method.”</span> <em>Solar Energy</em> 68 (1):
+33–48. <a
+href="https://doi.org/10.1016/S0038-092X(99)00055-9">https://doi.org/10.1016/S0038-092X(99)00055-9</a>.
+</div>
+<div id="ref-tatsiankou2017" class="csl-entry" role="listitem">
+Tatsiankou, Viktar, Karin Hinzer, Henry Schriemer, Patrick McVey-White,
+and Richard Beal. 2017. <span>“Deployment and Early Results from the
+CanSIM (Canadian Solar Spectral Irradiance Meter) Network.”</span>
+<em>AIP Conference Proceedings 1881</em>, 090002-1-090002-6. <a
+href="https://doi.org/10.1063/1.5001451">https://doi.org/10.1063/1.5001451</a>.
+</div>
+</div>
+</body>
+</html>

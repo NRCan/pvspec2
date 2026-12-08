@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pvspec2"
+version = "0.1.0"
+description = "PVSPEC2 spectral mismatch model for photovoltaic modules"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.23.2"]
+authors = [{name = "Sophie Pelland", email = "sophie.pelland@nrcan-rncan.gc.ca"}]
+license = "BSD-3-Clause"
+license-files = ["LICENSE.md"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+examples = ["pvlib"]
+
+[tool.setuptools.packages.find] 
+where = ["src"] 
+include = ["pvspec2"]

@@ -1,0 +1,12 @@
+/* Automatic figure and table numbers for HTML output */
+body { counter-reset: figure table; max-width: 50em; margin: 2em auto; padding: 0 1em; }
+figure > figcaption::before { counter-increment: figure; content: "Figure " counter(figure) ". "; font-weight: bold; }
+table > caption::before { counter-increment: table; content: "Table " counter(table) ". "; font-weight: bold; }
+table { border-collapse: collapse; margin: 1em auto; }
+th, td { padding: 0.25em 0.6em; }
+caption { caption-side: top; text-align: left; margin-bottom: 0.4em; }
+
+/* Justified body text with automatic hyphenation (hyphenation needs a lang
+   setting, e.g. "lang: en" in the YAML header of paper.md) */
+p, li { text-align: justify; hyphens: auto; }
+figcaption, caption { text-align: left; }
